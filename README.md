@@ -4,6 +4,8 @@ Shaadi Seating Solver helps a winter wedding planner assign guests to tables. It
 
 The demo uses 20 fictional guests and four six-seat tables. Each seating request is computed in Python. The one-page app holds the sample and current plan in the browser.
 
+[Live AWS Lambda demo](https://vnacpcekf7chjnbvm2raxdbnoq0zxroj.lambda-url.us-east-1.on.aws/)
+
 ## Run locally
 
 Use Python 3.10 or later. The app uses the standard library.
