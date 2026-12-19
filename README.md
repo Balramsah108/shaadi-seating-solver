@@ -1,6 +1,6 @@
 # Shaadi Seating Solver
 
-Shaadi Seating Solver helps a winter wedding planner assign guests to tables. It enforces table capacity and wheelchair access, and prioritizes warm seats for guests who request them. If a guest RSVPs late, the planner can see whether they fit in an open seat or whether one other guest needs to move.
+Shaadi Seating Solver helps a winter wedding planner assign guests to tables. It enforces table capacity and wheelchair access, and prioritizes warm seats for guests who request them. When a family RSVPs late, the planner can keep them together and compare the fewest guest moves with a warmer option when one is available.
 
 The demo uses 20 fictional guests and four six-seat tables. Each seating request is computed in Python. The one-page app holds the sample and current plan in the browser.
 
@@ -16,7 +16,7 @@ py local_server.py
 
 Open [the local planner](http://127.0.0.1:8000). The local server calls the same handler that the AWS Function URL uses. If port 8000 is busy, run `py local_server.py --port 8001`.
 
-Run the Python tests with `py -m unittest discover -s tests -v`. They cover seating constraints, direct and one-move late RSVPs, manual review, and the Lambda request and response format.
+Run the Python tests with `py -m unittest discover -s tests -v`. They cover seating constraints, late guests and families, multi-person reassignments, manual review, and the Lambda request and response format.
 
 ### Run through the AWS Lambda emulator
 
@@ -30,6 +30,15 @@ In a second terminal, run `py local_server.py --port 8001 --lambda-emulator-port
 
 ## Demo walkthrough
 
+### Compare late-family seating options
+
+1. Load the sample wedding and generate the seating plan. All 20 guests are seated, and four seats remain open at Lotus.
+2. Open **Seat a late family together**, click **Use sample family**, then select **Preview seating change**.
+3. Compare **Fewest moves**, which seats all four at the draughty Lotus table with zero moves, and **Warm family table**, which seats them together at a warm table with four moves. Select the warm option to review exactly who would move and where.
+4. Select **Apply change**. The plan now seats 24 guests. The Lambda solver reserves the family’s table, checks wheelchair access and capacity, and uses a minimum-cost assignment to move as few existing guests as possible for each table.
+
+### Seat one late guest who requires wheelchair access
+
 1. Click **Generate seating plan**. Check that all 20 guests are seated. Marigold is the accessible table and all six seats are occupied.
 2. In **Late RSVP**, enter `Ravi Khanna`, check **Requires wheelchair access** and **Prefers a warm table**, then click **Preview seating change**. Ravi can sit at Marigold if Riya Sharma moves to Lotus.
 3. Click **Apply change**. Ravi appears at Marigold, Riya appears at Lotus, and the planner shows 21 seated guests.
@@ -41,7 +50,7 @@ From the project root, create the ZIP package. On macOS or Linux, use `python3` 
 
 ```powershell
 New-Item -ItemType Directory -Path dist -Force | Out-Null
-py -m zipfile -c dist/shaadi-seating-lambda.zip app.py seating.py index.html sample-wedding.json wedding-reception.webp
+py -m zipfile -c dist/shaadi-seating-lambda.zip app.py seating.py party_seating.py index.html sample-wedding.json wedding-reception.webp
 ```
 
 1. Create a Lambda function in your AWS account using the Python 3.14 runtime and a basic Lambda execution role.

@@ -4,6 +4,7 @@ import base64
 import json
 from pathlib import Path
 
+from party_seating import preview_family, read_family
 from seating import SeatingInputError, generate_plan, preview_rsvp, read_guest, read_wedding
 
 
@@ -64,7 +65,7 @@ def lambda_handler(event, _context):
             return response(200, content_type, asset.read_bytes(), binary=True)
         return response(200, content_type, asset.read_text(encoding="utf-8"))
 
-    if method != "POST" or path not in ("/plan", "/preview-rsvp"):
+    if method != "POST" or path not in ("/plan", "/preview-rsvp", "/preview-family"):
         return json_response(404, {"error": "This page or action could not be found."})
 
     try:
@@ -73,6 +74,10 @@ def lambda_handler(event, _context):
         if path == "/preview-rsvp":
             new_guest = read_guest(payload.get("newGuest"))
             proposal = preview_rsvp(guests, tables, payload.get("assignments"), new_guest)
+            return json_response(200, proposal)
+        if path == "/preview-family":
+            family = read_family(payload.get("newGuests"))
+            proposal = preview_family(guests, tables, payload.get("assignments"), family)
             return json_response(200, proposal)
         return json_response(200, generate_plan(guests, tables))
     except RequestTooLarge:

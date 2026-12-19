@@ -24,7 +24,7 @@
     body { margin: 0; background: var(--page); color: var(--ink); }
     h1, h2, h3, p { margin: 0; }
     [hidden] { display: none !important; }
-    button, input { font: inherit; }
+    button, input, textarea { font: inherit; }
     button { cursor: pointer; }
     button:disabled { cursor: default; opacity: .52; }
     :focus-visible { outline: 3px solid #9a4b2c; outline-offset: 3px; }
@@ -95,13 +95,28 @@
     .field-label, .check-label { font-size: .82rem; }
     .field-label { display: grid; gap: 3px; font-weight: 650; }
     .guest-input { min-width: 0; width: 100%; padding: 7px 9px; border: 1px solid #d9c4be; border-radius: 7px; background: white; color: var(--ink); }
+    textarea.guest-input { resize: vertical; }
     .check-label { display: flex; align-items: center; gap: 7px; }
     .check-label input { margin: 0; width: 16px; height: 16px; accent-color: var(--wine); }
     .preview-button { margin-top: 4px; justify-self: start; }
     .rsvp-hint { color: var(--muted); font-size: .79rem; margin-bottom: 9px; }
+    .family-fields { border-top: 1px solid var(--line); padding-top: 8px; }
+    .family-fields summary { cursor: pointer; color: var(--wine); font-size: .84rem; font-weight: 680; }
+    .family-fields .field-label { margin-top: 6px; }
+    .family-fields .button { min-height: 32px; padding-block: 4px; }
+    .family-fields .rsvp-hint { margin-block: 4px 6px; }
     .preview { margin-top: 11px; padding: 9px 11px; border-radius: 8px; background: #f9efe7; border: 1px solid #ecdbcd; font-size: .84rem; overflow-wrap: anywhere; }
+    .rsvp-options { border: 0; padding: 0; margin: 0 0 8px; min-width: 0; }
+    .rsvp-options legend { padding: 0 0 5px; color: var(--deep-wine); font-weight: 700; }
+    .rsvp-option-list { display: grid; gap: 5px; }
+    .rsvp-option { display: flex; align-items: flex-start; gap: 7px; cursor: pointer; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); }
+    .rsvp-option:has(input:checked) { border-color: var(--wine); }
+    .rsvp-option input { margin: 4px 0 0; accent-color: var(--wine); }
+    .rsvp-option strong, .rsvp-option span { display: block; }
+    .rsvp-option span { font-size: .78rem; color: var(--muted); }
     .preview-title { color: var(--deep-wine); font-weight: 700; }
     .preview p + p { margin-top: 3px; }
+    .preview-moves { padding-left: 17px; margin: 5px 0 0; }
     .preview-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .preview-actions .button { min-height: 34px; padding-block: 5px; }
     .confirmation { margin-top: 8px; color: #2c5548; font-size: .85rem; overflow-wrap: anywhere; }
@@ -181,14 +196,24 @@
               <label class="field-label">Guest name <input id="rsvp-name" class="guest-input" name="guest" maxlength="80" autocomplete="off" required></label>
               <label class="check-label"><input id="rsvp-access" type="checkbox"> Requires wheelchair access</label>
               <label class="check-label"><input id="rsvp-warmth" type="checkbox"> Prefers a warm table</label>
+              <details id="family-fields" class="family-fields">
+                <summary>Seat a late family together</summary>
+                <label class="field-label">Additional guest names <textarea id="rsvp-family" class="guest-input" rows="3" maxlength="410" aria-describedby="family-hint"></textarea></label>
+                <p id="family-hint" class="rsvp-hint">Add up to five names, one per line. Everyone will sit together.</p>
+                <button id="sample-family" class="button button-secondary" type="button">Use sample family</button>
+              </details>
               <button class="button button-secondary preview-button" type="submit">Preview seating change</button>
             </fieldset>
           </form>
           <div id="rsvp-preview" class="preview" hidden>
+            <fieldset id="rsvp-options" class="rsvp-options" hidden>
+              <legend>Compare seating options</legend>
+              <div id="rsvp-option-list" class="rsvp-option-list"></div>
+            </fieldset>
             <div role="status" aria-live="polite">
               <p id="rsvp-preview-title" class="preview-title"></p>
               <p id="rsvp-preview-detail"></p>
-              <p id="rsvp-preview-move"></p>
+              <ul id="rsvp-preview-moves" class="preview-moves" hidden></ul>
             </div>
             <div class="preview-actions">
               <button id="apply-rsvp" class="button button-primary" type="button">Apply change</button>
@@ -253,6 +278,7 @@
       sampleButton.disabled = state.busy;
       planButton.disabled = state.busy || !state.wedding;
       byId('rsvp-fields').disabled = state.busy || !state.plan;
+      byId('rsvp-options').disabled = state.busy;
       byId('apply-rsvp').disabled = state.busy;
       byId('cancel-rsvp').disabled = state.busy;
     }
@@ -330,7 +356,7 @@
         state.wedding = await request('/sample');
         state.plan = null;
         clearRsvp();
-        rsvpForm.reset();
+        resetRsvpForm();
         render();
       });
     }
@@ -350,31 +376,85 @@
       byId('rsvp-confirmation').hidden = true;
     }
 
+    function resetRsvpForm() {
+      rsvpForm.reset();
+      byId('family-fields').open = false;
+    }
+
     function tableName(tableId) {
       return state.wedding.tables.find((table) => table.id === tableId).name;
     }
 
-    function showPreview(guest, proposal) {
+    function moveCount(count) {
+      return `${count} existing ${count === 1 ? 'guest moves' : 'guests move'}`;
+    }
+
+    function showSelectedOption() {
+      const { family, options, selected } = state.proposal;
+      const option = options[selected];
+      const table = tableName(option.guestTableId);
+      const guestsById = new Map(state.wedding.guests.map((guest) => [guest.id, guest]));
+      const moveList = byId('rsvp-preview-moves');
+      byId('rsvp-preview-title').textContent = moveCount(option.moves.length);
+      byId('rsvp-preview-detail').textContent = family.length === 1
+        ? `${family[0].name} can sit at ${table}.`
+        : `All ${family.length} family members can sit together at ${table}.`;
+      moveList.replaceChildren(...option.moves.map(({ guestId, fromTableId, toTableId }) =>
+        element('li', null, `Move ${guestsById.get(guestId).name} from ${tableName(fromTableId)} to ${tableName(toTableId)}.`)));
+      moveList.hidden = option.moves.length === 0;
+    }
+
+    function optionChoice(option, index) {
+      const choice = element('label', 'rsvp-option');
+      const radio = element('input');
+      radio.type = 'radio';
+      radio.name = 'rsvp-option';
+      radio.checked = index === 0;
+      radio.addEventListener('change', () => {
+        state.proposal.selected = index;
+        showSelectedOption();
+      });
+      const copy = element('div');
+      const table = state.wedding.tables.find((current) => current.id === option.guestTableId);
+      copy.append(
+        element('strong', null, option.label),
+        element('span', null, `${table.name} · ${table.warm ? 'Warm' : 'Draughty'} · ${option.moves.length} ${option.moves.length === 1 ? 'move' : 'moves'}`),
+        element('span', null, `${option.plan.warmthUnmet} warmth ${option.plan.warmthUnmet === 1 ? 'request' : 'requests'} unmet`),
+      );
+      choice.append(radio, copy);
+      return choice;
+    }
+
+    function showPreview(family, proposal) {
       const title = byId('rsvp-preview-title');
       const detail = byId('rsvp-preview-detail');
-      const moveLine = byId('rsvp-preview-move');
-      moveLine.textContent = '';
       const ready = proposal.status === 'ready';
       byId('apply-rsvp').hidden = !ready;
+      byId('rsvp-options').hidden = true;
+      byId('rsvp-option-list').replaceChildren();
       if (ready) {
-        title.textContent = proposal.move ? '1 existing guest moves' : '0 existing guests move';
-        detail.textContent = `${guest.name} can sit at ${tableName(proposal.guestTableId)}.`;
-        if (proposal.move) {
-          const { guestId, fromTableId, toTableId } = proposal.move;
-          const movedGuest = state.wedding.guests.find((current) => current.id === guestId);
-          moveLine.textContent = `Move ${movedGuest.name} from ${tableName(fromTableId)} to ${tableName(toTableId)}.`;
+        const options = proposal.options ?? [{ ...proposal, moves: proposal.move ? [proposal.move] : [] }];
+        state.proposal = { family, options, selected: 0 };
+        if (options.length > 1) {
+          byId('rsvp-option-list').append(...options.map(optionChoice));
+          byId('rsvp-options').hidden = false;
         }
+        showSelectedOption();
       } else {
         title.textContent = 'Manual review needed';
         detail.textContent = proposal.reason;
+        byId('rsvp-preview-moves').hidden = true;
       }
       byId('rsvp-preview').hidden = false;
     }
+
+    byId('sample-family').addEventListener('click', () => {
+      clearRsvp();
+      byId('rsvp-name').value = 'Ravi Khanna';
+      byId('rsvp-access').checked = false;
+      byId('rsvp-warmth').checked = true;
+      byId('rsvp-family').value = 'Aditi Khanna\nIra Khanna\nArjun Khanna';
+    });
 
     rsvpForm.addEventListener('input', clearRsvp);
     rsvpForm.addEventListener('submit', (event) => {
@@ -388,13 +468,20 @@
           needsAccess: byId('rsvp-access').checked,
           prefersWarmth: byId('rsvp-warmth').checked,
         };
-        const proposal = await request('/preview-rsvp', {
+        const additionalNames = byId('rsvp-family').value.split(/\r?\n/).map((name) => name.trim()).filter(Boolean);
+        const family = [guest, ...additionalNames.map((name, index) => ({
+          id: `late-${state.wedding.guests.length + index + 2}`,
+          name,
+          needsAccess: false,
+          prefersWarmth: false,
+        }))];
+        const grouped = family.length > 1;
+        const proposal = await request(grouped ? '/preview-family' : '/preview-rsvp', {
           ...state.wedding,
           assignments: state.plan.assignments,
-          newGuest: guest,
+          ...(grouped ? { newGuests: family } : { newGuest: guest }),
         });
-        if (proposal.status === 'ready') state.proposal = { guest, ...proposal };
-        showPreview(guest, proposal);
+        showPreview(family, proposal);
       }, byId('rsvp-error'));
     });
 
@@ -404,14 +491,18 @@
     });
     byId('apply-rsvp').addEventListener('click', () => {
       if (state.busy || !state.proposal) return;
-      const { guest, plan, guestTableId } = state.proposal;
-      state.wedding.guests.push(guest);
+      const { family, options, selected } = state.proposal;
+      const { plan, guestTableId } = options[selected];
+      state.wedding.guests.push(...family);
       state.plan = plan;
       clearRsvp();
-      rsvpForm.reset();
+      resetRsvpForm();
       render();
       const confirmation = byId('rsvp-confirmation');
-      confirmation.textContent = `${guest.name} is seated at ${tableName(guestTableId)}.`;
+      const table = tableName(guestTableId);
+      confirmation.textContent = family.length === 1
+        ? `${family[0].name} is seated at ${table}.`
+        : `All ${family.length} family members are seated together at ${table}.`;
       confirmation.hidden = false;
       byId('rsvp-name').focus();
     });

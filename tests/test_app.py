@@ -41,6 +41,22 @@ class FunctionUrlTests(unittest.TestCase):
         self.assertEqual(preview["statusCode"], 200)
         self.assertEqual(json.loads(preview["body"])["plan"]["assignments"]["late"], "A")
 
+    def test_family_preview_returns_options_and_rejects_a_malformed_group(self):
+        payload = json.loads(invoke("GET", "/sample")["body"])
+        plan = invoke("POST", "/plan", body=json.dumps(payload))
+        payload["assignments"] = json.loads(plan["body"])["assignments"]
+        payload["newGuests"] = [
+            {"id": f"family-{index}", "name": f"Guest {index}", "needsAccess": False, "prefersWarmth": index == 0}
+            for index in range(4)
+        ]
+        preview = invoke("POST", "/preview-family", body=json.dumps(payload))
+        self.assertEqual(preview["statusCode"], 200)
+        options = json.loads(preview["body"])["options"]
+        self.assertEqual([len(option["moves"]) for option in options], [0, 4])
+
+        payload["newGuests"] = [payload["newGuests"][0]]
+        self.assertEqual(invoke("POST", "/preview-family", body=json.dumps(payload))["statusCode"], 400)
+
     def test_bad_requests_return_a_json_error(self):
         cases = [
             ("POST", "/plan", "{bad json}", False, 400),
