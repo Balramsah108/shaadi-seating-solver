@@ -1,8 +1,8 @@
 # Shaadi Seating Solver
 
-Shaadi Seating Solver helps a winter wedding planner assign guests to tables. It enforces table capacity and wheelchair access, and prioritizes warm seats for guests who request them. When a family RSVPs late, the planner can keep them together and compare the fewest guest moves with a warmer option when one is available.
+Shaadi Seating Solver assigns 400 winter wedding guests to 41 tables. It reserves warm seats for guests who need them, such as grandparents, respects wheelchair access and table capacity, and keeps two named guests at separate tables. With 346 guests requesting or requiring warmth and only 260 warm seats, the planner shows how many preferences remain unmet.
 
-The demo uses 20 fictional guests and four six-seat tables. Each seating request is computed in Python. The one-page app holds the sample and current plan in the browser.
+The demo uses fictional guest data and includes a smaller 20-guest sample. Each request runs in Python on AWS Lambda. The browser holds the current plan for the session.
 
 [Live AWS Lambda demo](https://vnacpcekf7chjnbvm2raxdbnoq0zxroj.lambda-url.us-east-1.on.aws/)
 
@@ -32,14 +32,14 @@ In a second terminal, run `py local_server.py --port 8001 --lambda-emulator-port
 
 ### Compare late-family seating options
 
-1. Load the sample wedding and generate the seating plan. All 20 guests are seated, and four seats remain open at Lotus.
+1. Open the **400-guest wedding** and select **Generate seating plan**. All 400 guests have seats. Show that all 40 guests needing warmth and all 24 guests needing wheelchair access are seated at eligible tables, and that Uncle Mahesh and Uncle Suresh are at separate tables.
 2. Open **Seat a late family together**, click **Use sample family**, then select **Preview seating change**.
-3. Compare **Fewest moves**, which seats all four at the draughty Lotus table with zero moves, and **Warm family table**, which seats them together at a warm table with four moves. Select the warm option to review exactly who would move and where.
-4. Select **Apply change**. The plan now seats 24 guests. The Lambda solver reserves the family’s table, checks wheelchair access and capacity, and uses a minimum-cost assignment to move as few existing guests as possible for each table.
+3. Compare **Fewest moves**, which seats all four at a courtyard table with zero moves, and **Warm family table**, which seats them together in the heated hall with four moves. Select the warm option to review who would move and where. The impact on other warmth preferences appears in the preview.
+4. Select **Apply change**. The plan now seats 404 guests. The Lambda solver minimizes existing guest moves while enforcing wheelchair access, required warmth, capacity, and the separation rule. Later RSVPs preserve already confirmed families at their chosen tables.
 
 ### Seat one late guest who requires wheelchair access
 
-1. Click **Generate seating plan**. Check that all 20 guests are seated. Marigold is the accessible table and all six seats are occupied.
+1. Open the **20-guest sample** and click **Generate seating plan**. Marigold is the accessible table and all six seats are occupied.
 2. In **Late RSVP**, enter `Ravi Khanna`, check **Requires wheelchair access** and **Prefers a warm table**, then click **Preview seating change**. Ravi can sit at Marigold if Riya Sharma moves to Lotus.
 3. Click **Apply change**. Ravi appears at Marigold, Riya appears at Lotus, and the planner shows 21 seated guests.
 4. Add another guest who requires wheelchair access. The preview reports that manual review is needed because all six seats at Marigold are now occupied by guests who require access.
@@ -50,7 +50,7 @@ From the project root, create the ZIP package. On macOS or Linux, use `python3` 
 
 ```powershell
 New-Item -ItemType Directory -Path dist -Force | Out-Null
-py -m zipfile -c dist/shaadi-seating-lambda.zip app.py seating.py party_seating.py index.html sample-wedding.json wedding-reception.webp
+py -m zipfile -c dist/shaadi-seating-lambda.zip app.py seating.py seating_assignment.py party_seating.py wedding_demo.py index.html sample-wedding.json wedding-reception.webp
 ```
 
 1. Create a Lambda function in your AWS account using the Python 3.14 runtime and a basic Lambda execution role.

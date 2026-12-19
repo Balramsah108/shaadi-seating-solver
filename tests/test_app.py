@@ -3,6 +3,7 @@ import json
 import unittest
 
 from app import MAX_BODY_BYTES, lambda_handler
+from seating import read_keep_apart, read_wedding, validate_assignments
 
 
 def invoke(method, path, *, body=None, encoded=False):
@@ -18,6 +19,40 @@ def invoke(method, path, *, body=None, encoded=False):
 
 
 class FunctionUrlTests(unittest.TestCase):
+    def test_full_winter_wedding_and_late_family_preserve_all_requirements(self):
+        payload = json.loads(invoke("GET", "/winter-sample")["body"])
+        guests, tables = read_wedding(payload)
+        pair = read_keep_apart(payload["keepApart"], guests)
+        self.assertEqual(len(guests), 400)
+        plan = json.loads(invoke("POST", "/plan", body=json.dumps(payload))["body"])
+        self.assertEqual(plan["seatedCount"], 400)
+        self.assertEqual(plan["warmthUnmet"], 86)
+        validate_assignments(guests, tables, plan["assignments"], pair)
+        self.assertNotEqual(*(plan["assignments"][member] for member in pair))
+
+        payload.update(assignments=plan["assignments"], newGuests=[
+            {"id": f"family-{number}", "name": f"Khanna {number}", "needsAccess": False, "prefersWarmth": True}
+            for number in range(4)
+        ])
+        response = invoke("POST", "/preview-family", body=json.dumps(payload))
+        self.assertEqual(response["statusCode"], 200)
+        options = json.loads(response["body"])["options"]
+        self.assertEqual([len(option["moves"]) for option in options], [0, 4])
+        self.assertEqual([option["familyWarmthUnmet"] for option in options], [4, 0])
+        family_ids = {guest["id"] for guest in payload["newGuests"]}
+        updated_guests, _ = read_wedding({**payload, "guests": payload["guests"] + payload["newGuests"]})
+        for option in options:
+            plan = option["plan"]
+            self.assertEqual(plan["seatedCount"], 404)
+            self.assertEqual({plan["assignments"][member] for member in family_ids}, {option["guestTableId"]})
+            validate_assignments(updated_guests, tables, plan["assignments"], pair)
+
+    def test_rejects_invalid_keep_apart_rule(self):
+        payload = json.loads(invoke("GET", "/sample")["body"])
+        for pair in (["g01", "g01"], ["g02", "missing"], [["g01"], "g02"]):
+            payload["keepApart"] = pair
+            self.assertEqual(invoke("POST", "/plan", body=json.dumps(payload))["statusCode"], 400)
+
     def test_get_serves_page_sample_data_and_photo(self):
         page = invoke("GET", "/")
         self.assertEqual(page["statusCode"], 200)

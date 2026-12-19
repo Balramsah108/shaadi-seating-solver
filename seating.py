@@ -3,6 +3,12 @@
 from collections import Counter
 from dataclasses import dataclass
 
+from seating_assignment import solve, table_matches
+
+
+MAX_GUESTS = 500
+MAX_TABLES = 60
+
 
 class SeatingInputError(ValueError):
     """An invalid guest list, table list, or set of assignments."""
@@ -14,6 +20,7 @@ class Guest:
     name: str
     needs_access: bool
     prefers_warmth: bool
+    needs_warmth: bool = False
 
 
 @dataclass(frozen=True)
@@ -48,6 +55,7 @@ def read_guest(record):
         name=read_text(record, "name", f"Guest {guest_id}"),
         needs_access=read_flag(record, "needsAccess", f"Guest {guest_id}"),
         prefers_warmth=read_flag(record, "prefersWarmth", f"Guest {guest_id}"),
+        needs_warmth=read_flag({"needsWarmth": False, **record}, "needsWarmth", f"Guest {guest_id}"),
     )
 
 
@@ -73,10 +81,10 @@ def read_wedding(payload):
         raise SeatingInputError("Send the guests and tables as a JSON object.")
     guest_records = payload.get("guests")
     table_records = payload.get("tables")
-    if not isinstance(guest_records, list) or len(guest_records) > 100:
-        raise SeatingInputError("Send a list of up to 100 guests.")
-    if not isinstance(table_records, list) or not 1 <= len(table_records) <= 24:
-        raise SeatingInputError("Send a list of 1 to 24 tables.")
+    if not isinstance(guest_records, list) or len(guest_records) > MAX_GUESTS:
+        raise SeatingInputError(f"Send a list of up to {MAX_GUESTS} guests.")
+    if not isinstance(table_records, list) or not 1 <= len(table_records) <= MAX_TABLES:
+        raise SeatingInputError(f"Send a list of 1 to {MAX_TABLES} tables.")
 
     guests = [read_guest(record) for record in guest_records]
     tables = [read_table(record) for record in table_records]
@@ -87,8 +95,30 @@ def read_wedding(payload):
     return guests, tables
 
 
-def table_matches(guest, table):
-    return table.accessible or not guest.needs_access
+def read_keep_apart(record, guests):
+    if record == []:
+        return ()
+    ids = {guest.id for guest in guests}
+    if (not isinstance(record, list) or len(record) != 2
+            or any(not isinstance(guest_id, str) or guest_id not in ids for guest_id in record)
+            or record[0] == record[1]):
+        raise SeatingInputError("Choose two different guests to keep at separate tables.")
+    return tuple(record)
+
+
+def read_fixed_guests(records, assignments):
+    if not isinstance(records, list) or len(records) > MAX_GUESTS // 2:
+        raise SeatingInputError("Send the previously seated families as a list.")
+    fixed = set()
+    for family in records:
+        if (not isinstance(family, list) or not 2 <= len(family) <= 6
+                or not isinstance(assignments, dict)
+                or any(not isinstance(guest_id, str) or guest_id not in assignments for guest_id in family)
+                or len(set(family)) != len(family) or fixed.intersection(family)
+                or any(assignments[guest_id] != assignments[family[0]] for guest_id in family)):
+            raise SeatingInputError("Each confirmed family must already be seated together.")
+        fixed.update(family)
+    return fixed
 
 
 def preferred_tables(guest, tables):
@@ -105,7 +135,7 @@ def open_table(guest, tables, occupancy):
     )
 
 
-def report_plan(guests, tables, assignments):
+def report_plan(guests, tables, assignments, keep_apart=()):
     occupancy = Counter(assignments.values())
     tables_by_id = {table.id: table for table in tables}
     unseated = []
@@ -114,8 +144,14 @@ def report_plan(guests, tables, assignments):
         table_id = assignments.get(guest.id)
         if table_id is None:
             reason = "All tables are full."
-            if guest.needs_access:
+            if guest.needs_access and guest.needs_warmth:
+                reason = "No seat meeting both wheelchair access and required warmth is available."
+            elif guest.needs_access:
                 reason = "No wheelchair-accessible seat is available."
+            elif guest.needs_warmth:
+                reason = "No required warm seat is available."
+            if guest.id in keep_apart:
+                reason = "No seat is available for this guest while meeting seating requirements and keeping the pair apart."
             unseated.append({"guestId": guest.id, "reason": reason})
         elif guest.prefers_warmth and not tables_by_id[table_id].warm:
             warmth_unmet += 1
@@ -129,7 +165,11 @@ def report_plan(guests, tables, assignments):
     }
 
 
-def generate_plan(guests, tables):
+def generate_plan(guests, tables, keep_apart=()):
+    if keep_apart or any(guest.needs_warmth for guest in guests):
+        assignments = solve(guests, tables, {table.id: table.capacity for table in tables}, keep_apart)
+        return report_plan(guests, tables, assignments, keep_apart)
+
     assignments = {}
     occupancy = Counter()
     ordered_guests = sorted(guests, key=lambda guest: (not guest.needs_access, not guest.prefers_warmth))
@@ -141,7 +181,7 @@ def generate_plan(guests, tables):
     return report_plan(guests, tables, assignments)
 
 
-def validate_assignments(guests, tables, assignments):
+def validate_assignments(guests, tables, assignments, keep_apart=()):
     if not isinstance(assignments, dict):
         raise SeatingInputError("Generate a plan before adding a late RSVP.")
     guests_by_id = {guest.id: guest for guest in guests}
@@ -153,7 +193,9 @@ def validate_assignments(guests, tables, assignments):
         table = tables_by_id[table_id]
         occupancy[table_id] += 1
         if occupancy[table_id] > table.capacity or not table_matches(guests_by_id[guest_id], table):
-            raise SeatingInputError("The current plan violates table capacity or wheelchair access.")
+            raise SeatingInputError("The current plan violates table capacity, wheelchair access, or required warmth.")
+    if keep_apart and keep_apart[0] in assignments and assignments.get(keep_apart[1]) == assignments[keep_apart[0]]:
+        raise SeatingInputError("The current plan must keep the selected guests at separate tables.")
     return occupancy
 
 
@@ -176,8 +218,8 @@ def single_move(guest, guests, tables, assignments, occupancy):
 
 
 def preview_rsvp(guests, tables, assignments, new_guest):
-    if len(guests) >= 100:
-        raise SeatingInputError("The seating planner supports up to 100 guests.")
+    if len(guests) >= MAX_GUESTS:
+        raise SeatingInputError(f"The seating planner supports up to {MAX_GUESTS} guests.")
     if any(guest.id == new_guest.id for guest in guests):
         raise SeatingInputError("The late guest needs a unique ID.")
 

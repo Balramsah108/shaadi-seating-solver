@@ -34,6 +34,7 @@
     .topbar-inner { display: flex; min-height: 70px; align-items: center; justify-content: space-between; gap: 14px; }
     .brand { display: flex; align-items: center; gap: 10px; color: var(--deep-wine); font-weight: 700; }
     .brand-mark { display: grid; place-items: center; width: 35px; height: 35px; border-radius: 50%; color: #fff0d9; background: var(--deep-wine); font-size: 23px; }
+    .samples { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
     main { padding-block: 28px 52px; }
 
     .hero { min-height: 278px; display: grid; grid-template-columns: 1fr 1fr; position: relative; overflow: hidden; border-radius: 21px; isolation: isolate; background: var(--deep-wine); color: #fff6e9; }
@@ -61,6 +62,11 @@
     .button-secondary { color: var(--deep-wine); background: var(--surface); border-color: #d9c4be; }
     .button-secondary:hover:enabled { background: #f6eae3; }
     .note { border: 1px solid #d7c4a1; border-radius: 10px; background: #fff5e4; color: #6a4527; padding: 10px 13px; margin-bottom: 12px; font-size: .89rem; }
+    .requirements { display: grid; gap: 5px; list-style: none; margin: 0 0 12px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: .86rem; }
+    .requirements li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+    .requirements strong { color: var(--deep-wine); }
+    .requirements span { color: var(--muted); }
+    .table-search { margin-bottom: 12px; }
 
     .tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
     .table-card, .guest-panel { min-width: 0; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
@@ -130,7 +136,7 @@
     }
     @media (max-width: 690px) {
       .shell { width: calc(100% - 28px); }
-      .topbar-inner { min-height: 61px; }
+      .topbar-inner { min-height: 61px; padding-block: 7px; }
       main { padding-top: 16px; }
       .hero { min-height: 236px; border-radius: 15px; }
       .hero-copy { padding: 21px; grid-column: 1 / -1; }
@@ -149,7 +155,10 @@
   <header class="topbar">
     <div class="shell topbar-inner">
       <div class="brand"><span class="brand-mark" aria-hidden="true">✿</span> Shaadi Seating</div>
-      <button id="sample-button" class="button button-secondary" type="button">Load sample wedding</button>
+      <div class="samples" aria-label="Demo weddings" role="group">
+        <button id="sample-button" class="button button-secondary" type="button">400-guest wedding</button>
+        <button id="small-sample-button" class="button button-secondary" type="button">20-guest sample</button>
+      </div>
     </div>
   </header>
 
@@ -158,7 +167,7 @@
       <div class="hero-copy">
         <p class="hero-label">Winter wedding planner</p>
         <h1 id="page-title">Shaadi Seating<br>Solver</h1>
-        <p>Seat guests by table capacity, wheelchair access, and warmth.</p>
+        <p>Keep grandparents warm, make room for wheelchairs, and seat a late family together.</p>
       </div>
       <div class="hero-photo" aria-hidden="true"><img src="/wedding-reception.webp" width="1280" height="720" alt=""></div>
     </section>
@@ -179,7 +188,12 @@
           <button id="plan-button" class="button button-primary" type="button" disabled>Generate seating plan</button>
         </div>
         <p id="error" class="note" role="alert" hidden></p>
+        <ul id="requirements" class="requirements" aria-label="Seating requirements" hidden></ul>
         <p id="warmth-note" class="note" hidden></p>
+        <label id="table-search-label" class="table-search field-label" hidden>Find a guest or table
+          <input id="table-search" class="guest-input" type="search" autocomplete="off">
+        </label>
+        <p id="no-tables" class="note" role="status" hidden>No matching tables.</p>
         <div id="tables" class="tables"></div>
         <section id="unseated-panel" class="guest-panel" aria-labelledby="unseated-title" hidden>
           <div class="panel-head"><h2 id="unseated-title">Unseated guests</h2></div>
@@ -196,6 +210,7 @@
               <label class="field-label">Guest name <input id="rsvp-name" class="guest-input" name="guest" maxlength="80" autocomplete="off" required></label>
               <label class="check-label"><input id="rsvp-access" type="checkbox"> Requires wheelchair access</label>
               <label class="check-label"><input id="rsvp-warmth" type="checkbox"> Prefers a warm table</label>
+              <label class="check-label"><input id="rsvp-required-warmth" type="checkbox"> Requires a warm table</label>
               <details id="family-fields" class="family-fields">
                 <summary>Seat a late family together</summary>
                 <label class="field-label">Additional guest names <textarea id="rsvp-family" class="guest-input" rows="3" maxlength="410" aria-describedby="family-hint"></textarea></label>
@@ -234,9 +249,10 @@
   <script>
     const byId = (id) => document.getElementById(id);
     const sampleButton = byId('sample-button');
+    const smallSampleButton = byId('small-sample-button');
     const planButton = byId('plan-button');
     const rsvpForm = byId('rsvp-form');
-    const state = { wedding: null, plan: null, proposal: null, busy: false };
+    const state = { wedding: null, plan: null, proposal: null, busy: false, seatedFamilies: [] };
 
     function element(tagName, className, text) {
       const node = document.createElement(tagName);
@@ -276,14 +292,16 @@
 
     function setControls() {
       sampleButton.disabled = state.busy;
+      smallSampleButton.disabled = state.busy;
       planButton.disabled = state.busy || !state.wedding;
+      planButton.hidden = Boolean(state.plan);
       byId('rsvp-fields').disabled = state.busy || !state.plan;
       byId('rsvp-options').disabled = state.busy;
       byId('apply-rsvp').disabled = state.busy;
       byId('cancel-rsvp').disabled = state.busy;
     }
 
-    function tableCard(table, guests, plan) {
+    function tableCard(table, seated, plan) {
       const card = element('article', 'table-card');
       const head = element('div', 'card-head');
       const open = plan?.remainingSeats[table.id] ?? table.capacity;
@@ -297,8 +315,6 @@
       if (table.accessible) tags.append(element('span', 'tag access', 'Wheelchair access'));
       card.append(head, tags);
 
-      const seated = guests.filter((guest) => plan && Object.hasOwn(plan.assignments, guest.id)
-        && plan.assignments[guest.id] === table.id);
       if (seated.length) {
         const list = element('ul', 'guest-names');
         list.append(...seated.map((guest) => element('li', null, guest.name)));
@@ -313,9 +329,57 @@
       const row = element('li', 'guest-row');
       const tags = element('span', 'guest-prefs');
       if (guest.needsAccess) tags.append(element('span', 'tag access', 'Access'));
-      if (guest.prefersWarmth) tags.append(element('span', 'tag warm', 'Warmth'));
+      if (guest.needsWarmth || guest.prefersWarmth) {
+        tags.append(element('span', 'tag warm', guest.needsWarmth ? 'Needs warmth' : 'Prefers warmth'));
+      }
       row.append(element('span', null, guest.name), tags);
       return row;
+    }
+
+    function renderTables() {
+      const { wedding, plan } = state;
+      if (!wedding) return;
+      const byTable = new Map(wedding.tables.map((table) => [table.id, []]));
+      for (const guest of wedding.guests) {
+        byTable.get(plan?.assignments[guest.id])?.push(guest);
+      }
+      const term = byId('table-search').value.trim().toLowerCase();
+      const matching = wedding.tables.filter((table) => table.name.toLowerCase().includes(term)
+        || table.id === term || byTable.get(table.id).some((guest) => guest.name.toLowerCase().includes(term)));
+      byId('tables').replaceChildren(...matching.map((table) => tableCard(table, byTable.get(table.id), plan)));
+      byId('no-tables').hidden = matching.length !== 0;
+    }
+
+    function renderRequirements() {
+      const { wedding, plan } = state;
+      const { guests, keepApart } = wedding;
+      const rows = [];
+      for (const [label, required, outcome] of [
+        ['Required warmth', guests.filter((guest) => guest.needsWarmth), 'at warm tables'],
+        ['Wheelchair access', guests.filter((guest) => guest.needsAccess), 'at accessible tables'],
+      ]) {
+        if (!required.length) continue;
+        const row = element('li');
+        const total = required.length;
+        const seated = plan && required.filter((guest) => Object.hasOwn(plan.assignments, guest.id)).length;
+        const detail = plan ? `${seated} of ${total} ${outcome}` : `${total} ${total === 1 ? 'guest' : 'guests'}`;
+        row.append(element('strong', null, label), element('span', null, detail));
+        rows.push(row);
+      }
+      if (keepApart?.length) {
+        const row = element('li');
+        const pair = keepApart.map((id) => guests.find((guest) => guest.id === id));
+        const detail = pair.map((guest) => {
+          const id = plan?.assignments[guest.id];
+          if (id) return `${guest.name} at ${tableName(id)}`;
+          return plan ? `${guest.name} awaiting a seat` : guest.name;
+        }).join(' · ');
+        row.append(element('strong', null, 'Separate tables'), element('span', null, detail));
+        rows.push(row);
+      }
+      const requirements = byId('requirements');
+      requirements.replaceChildren(...rows);
+      requirements.hidden = rows.length === 0;
     }
 
     function render() {
@@ -333,7 +397,9 @@
       byId('plan-description').textContent = plan
         ? `${plan.seatedCount} of ${guests.length} guests seated.`
         : 'Generate a plan to assign your guests to tables.';
-      byId('tables').replaceChildren(...tables.map((table) => tableCard(table, guests, plan)));
+      byId('table-search-label').hidden = !plan || tables.length <= 4;
+      renderTables();
+      renderRequirements();
       byId('guests').replaceChildren(...guests.map(guestRow));
 
       const warmthNote = byId('warmth-note');
@@ -350,18 +416,22 @@
       byId('unseated-panel').hidden = unseated.length === 0;
     }
 
-    function loadSample() {
+    function loadSample(path = '/winter-sample') {
       return run(async () => {
         byId('plan-description').textContent = 'Loading the sample wedding…';
-        state.wedding = await request('/sample');
+        state.wedding = await request(path);
         state.plan = null;
+        state.seatedFamilies = [];
+        byId('table-search').value = '';
         clearRsvp();
         resetRsvpForm();
         render();
       });
     }
 
-    sampleButton.addEventListener('click', loadSample);
+    sampleButton.addEventListener('click', () => loadSample());
+    smallSampleButton.addEventListener('click', () => loadSample('/sample'));
+    byId('table-search').addEventListener('input', renderTables);
     planButton.addEventListener('click', () => run(async () => {
       byId('plan-description').textContent = 'Generating the seating plan…';
       state.plan = await request('/plan', state.wedding);
@@ -419,7 +489,7 @@
       copy.append(
         element('strong', null, option.label),
         element('span', null, `${table.name} · ${table.warm ? 'Warm' : 'Draughty'} · ${option.moves.length} ${option.moves.length === 1 ? 'move' : 'moves'}`),
-        element('span', null, `${option.plan.warmthUnmet} warmth ${option.plan.warmthUnmet === 1 ? 'request' : 'requests'} unmet`),
+        element('span', null, `${option.plan.warmthUnmet} warmth ${option.plan.warmthUnmet === 1 ? 'request' : 'requests'} unmet overall`),
       );
       choice.append(radio, copy);
       return choice;
@@ -453,6 +523,7 @@
       byId('rsvp-name').value = 'Ravi Khanna';
       byId('rsvp-access').checked = false;
       byId('rsvp-warmth').checked = true;
+      byId('rsvp-required-warmth').checked = false;
       byId('rsvp-family').value = 'Aditi Khanna\nIra Khanna\nArjun Khanna';
     });
 
@@ -467,18 +538,21 @@
           name: byId('rsvp-name').value.trim(),
           needsAccess: byId('rsvp-access').checked,
           prefersWarmth: byId('rsvp-warmth').checked,
+          needsWarmth: byId('rsvp-required-warmth').checked,
         };
-        const additionalNames = byId('rsvp-family').value.split(/\r?\n/).map((name) => name.trim()).filter(Boolean);
+        const additionalNames = byId('family-fields').open
+          ? byId('rsvp-family').value.split(/\r?\n/).map((name) => name.trim()).filter(Boolean) : [];
         const family = [guest, ...additionalNames.map((name, index) => ({
           id: `late-${state.wedding.guests.length + index + 2}`,
           name,
           needsAccess: false,
-          prefersWarmth: false,
+          prefersWarmth: guest.prefersWarmth,
         }))];
         const grouped = family.length > 1;
         const proposal = await request(grouped ? '/preview-family' : '/preview-rsvp', {
           ...state.wedding,
           assignments: state.plan.assignments,
+          seatedFamilies: state.seatedFamilies,
           ...(grouped ? { newGuests: family } : { newGuest: guest }),
         });
         showPreview(family, proposal);
@@ -494,6 +568,7 @@
       const { family, options, selected } = state.proposal;
       const { plan, guestTableId } = options[selected];
       state.wedding.guests.push(...family);
+      if (family.length > 1) state.seatedFamilies.push(family.map((guest) => guest.id));
       state.plan = plan;
       clearRsvp();
       resetRsvpForm();

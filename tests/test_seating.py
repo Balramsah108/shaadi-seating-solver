@@ -12,6 +12,14 @@ def sample_wedding():
 
 
 class SeatingPlanTests(unittest.TestCase):
+    def test_requires_warmth_and_does_not_put_separated_guests_at_the_only_warm_table(self):
+        guests = [Guest("a", "Asha", False, False, True), Guest("b", "Om", False, False, True)]
+        tables = [Table("warm", "Warm", 2, True, True), Table("cold", "Cold", 2, True, False)]
+        plan = generate_plan(guests, tables, ("a", "b"))
+        self.assertEqual(list(plan["assignments"].values()), ["warm"])
+        self.assertEqual(plan["seatedCount"], 1)
+        self.assertEqual(len(plan["unseated"]), 1)
+
     def test_sample_seats_everyone_within_capacity_and_access(self):
         guests, tables = read_wedding(sample_wedding())
         plan = generate_plan(guests, tables)

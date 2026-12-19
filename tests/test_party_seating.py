@@ -7,6 +7,21 @@ from seating import Guest, Table, generate_plan, read_wedding, validate_assignme
 
 
 class FamilySeatingTests(unittest.TestCase):
+    def test_reseating_preserves_the_separation_rule_and_previously_confirmed_family(self):
+        tables = [Table("A", "A", 3, True, True), Table("B", "B", 3, False, False),
+                  Table("C", "C", 3, False, False)]
+        guests = [Guest("uncle-a", "Mahesh", False, False), Guest("uncle-b", "Suresh", False, False),
+                  Guest("confirmed-a", "Riya", False, False), Guest("confirmed-b", "Arjun", False, False)]
+        family = [Guest("late-a", "Ravi", True, False), Guest("late-b", "Aditi", False, False)]
+        pair = ("uncle-a", "uncle-b")
+        fixed = {"confirmed-a", "confirmed-b"}
+        before = {"uncle-a": "A", "uncle-b": "B", "confirmed-a": "A", "confirmed-b": "A"}
+
+        plan = preview_family(guests, tables, before, family, pair, fixed=fixed)
+        self.assertEqual(plan["status"], "manual-review")
+        available = preview_family(guests, tables, before, family, pair)["options"][0]["plan"]
+        validate_assignments([*guests, *family], tables, available["assignments"], pair)
+
     def test_sample_compares_four_guests_together_at_a_cool_or_warm_table(self):
         sample = Path(__file__).resolve().parents[1] / "sample-wedding.json"
         guests, tables = read_wedding(json.loads(sample.read_text(encoding="utf-8")))
