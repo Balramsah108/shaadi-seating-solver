@@ -53,7 +53,7 @@ New-Item -ItemType Directory -Path dist -Force | Out-Null
 py -m zipfile -c dist/shaadi-seating-lambda.zip app.py seating.py seating_assignment.py party_seating.py wedding_demo.py index.html sample-wedding.json wedding-reception.webp
 ```
 
-1. Create a Lambda function in your AWS account using the Python 3.14 runtime and a basic Lambda execution role.
+1. Create a Lambda function in your AWS account using the Python 3.14 runtime and a basic Lambda execution role. Set memory to 256 MB and the timeout to 15 seconds for the full-wedding preview.
 2. Upload `dist/shaadi-seating-lambda.zip` and set the handler to `app.lambda_handler`.
 3. Create a Function URL. For a public demo of the fictional sample, use auth type **NONE**. The webpage, photo, sample data, and seating routes are served from that same URL.
 4. Open the Function URL in a signed-out browser and run the demo walkthrough. Show the Lambda function and the working webpage in the recording. [AWS Python packaging](https://docs.aws.amazon.com/lambda/latest/dg/python-package.html) · [Function URL setup](https://docs.aws.amazon.com/lambda/latest/dg/urls-configuration.html)
