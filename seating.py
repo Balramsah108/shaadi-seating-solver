@@ -1,0 +1,205 @@
+"""Assign guests to tables within capacity and wheelchair-access constraints."""
+
+from collections import Counter
+from dataclasses import dataclass
+
+
+class SeatingInputError(ValueError):
+    """An invalid guest list, table list, or set of assignments."""
+
+
+@dataclass(frozen=True)
+class Guest:
+    id: str
+    name: str
+    needs_access: bool
+    prefers_warmth: bool
+
+
+@dataclass(frozen=True)
+class Table:
+    id: str
+    name: str
+    capacity: int
+    accessible: bool
+    warm: bool
+
+
+def read_text(record, field, label):
+    value = record.get(field)
+    if not isinstance(value, str) or not value.strip() or len(value) > 80:
+        raise SeatingInputError(f"{label} needs a {field} of 1 to 80 characters.")
+    return value.strip()
+
+
+def read_flag(record, field, label):
+    value = record.get(field)
+    if not isinstance(value, bool):
+        raise SeatingInputError(f"{label} needs a true or false value for {field}.")
+    return value
+
+
+def read_guest(record):
+    if not isinstance(record, dict):
+        raise SeatingInputError("Each guest must have an ID, name, and seating preferences.")
+    guest_id = read_text(record, "id", "Each guest")
+    return Guest(
+        id=guest_id,
+        name=read_text(record, "name", f"Guest {guest_id}"),
+        needs_access=read_flag(record, "needsAccess", f"Guest {guest_id}"),
+        prefers_warmth=read_flag(record, "prefersWarmth", f"Guest {guest_id}"),
+    )
+
+
+def read_table(record):
+    if not isinstance(record, dict):
+        raise SeatingInputError("Each table must have an ID, name, capacity, and location details.")
+    table_id = read_text(record, "id", "Each table")
+    label = f"Table {table_id}"
+    capacity = record.get("capacity")
+    if type(capacity) is not int or not 1 <= capacity <= 100:
+        raise SeatingInputError(f"{label} needs a whole-number capacity from 1 to 100.")
+    return Table(
+        id=table_id,
+        name=read_text(record, "name", label),
+        capacity=capacity,
+        accessible=read_flag(record, "accessible", label),
+        warm=read_flag(record, "warm", label),
+    )
+
+
+def read_wedding(payload):
+    if not isinstance(payload, dict):
+        raise SeatingInputError("Send the guests and tables as a JSON object.")
+    guest_records = payload.get("guests")
+    table_records = payload.get("tables")
+    if not isinstance(guest_records, list) or len(guest_records) > 100:
+        raise SeatingInputError("Send a list of up to 100 guests.")
+    if not isinstance(table_records, list) or not 1 <= len(table_records) <= 24:
+        raise SeatingInputError("Send a list of 1 to 24 tables.")
+
+    guests = [read_guest(record) for record in guest_records]
+    tables = [read_table(record) for record in table_records]
+    if len({guest.id for guest in guests}) != len(guests):
+        raise SeatingInputError("Every guest needs a unique ID.")
+    if len({table.id for table in tables}) != len(tables):
+        raise SeatingInputError("Every table needs a unique ID.")
+    return guests, tables
+
+
+def table_matches(guest, table):
+    return table.accessible or not guest.needs_access
+
+
+def preferred_tables(guest, tables):
+    eligible = [table for table in tables if table_matches(guest, table)]
+    if guest.prefers_warmth:
+        eligible.sort(key=lambda table: not table.warm)
+    return eligible
+
+
+def open_table(guest, tables, occupancy):
+    return next(
+        (table for table in preferred_tables(guest, tables) if occupancy[table.id] < table.capacity),
+        None,
+    )
+
+
+def report_plan(guests, tables, assignments):
+    occupancy = Counter(assignments.values())
+    tables_by_id = {table.id: table for table in tables}
+    unseated = []
+    warmth_unmet = 0
+    for guest in guests:
+        table_id = assignments.get(guest.id)
+        if table_id is None:
+            reason = "All tables are full."
+            if guest.needs_access:
+                reason = "No wheelchair-accessible seat is available."
+            unseated.append({"guestId": guest.id, "reason": reason})
+        elif guest.prefers_warmth and not tables_by_id[table_id].warm:
+            warmth_unmet += 1
+
+    return {
+        "assignments": assignments,
+        "remainingSeats": {table.id: table.capacity - occupancy[table.id] for table in tables},
+        "seatedCount": len(assignments),
+        "unseated": unseated,
+        "warmthUnmet": warmth_unmet,
+    }
+
+
+def generate_plan(guests, tables):
+    assignments = {}
+    occupancy = Counter()
+    ordered_guests = sorted(guests, key=lambda guest: (not guest.needs_access, not guest.prefers_warmth))
+    for guest in ordered_guests:
+        table = open_table(guest, tables, occupancy)
+        if table is not None:
+            assignments[guest.id] = table.id
+            occupancy[table.id] += 1
+    return report_plan(guests, tables, assignments)
+
+
+def validate_assignments(guests, tables, assignments):
+    if not isinstance(assignments, dict):
+        raise SeatingInputError("Generate a plan before adding a late RSVP.")
+    guests_by_id = {guest.id: guest for guest in guests}
+    tables_by_id = {table.id: table for table in tables}
+    occupancy = Counter()
+    for guest_id, table_id in assignments.items():
+        if guest_id not in guests_by_id or not isinstance(table_id, str) or table_id not in tables_by_id:
+            raise SeatingInputError("The current plan refers to an unknown guest or table.")
+        table = tables_by_id[table_id]
+        occupancy[table_id] += 1
+        if occupancy[table_id] > table.capacity or not table_matches(guests_by_id[guest_id], table):
+            raise SeatingInputError("The current plan violates table capacity or wheelchair access.")
+    return occupancy
+
+
+def single_move(guest, guests, tables, assignments, occupancy):
+    options = []
+    for table in preferred_tables(guest, tables):
+        for seated_guest in guests:
+            if assignments.get(seated_guest.id) != table.id:
+                continue
+            destination = open_table(seated_guest, tables, occupancy)
+            if destination is None:
+                continue
+            loses_warmth = seated_guest.prefers_warmth and table.warm and not destination.warm
+            options.append((loses_warmth, seated_guest.id, table.id, destination.id))
+
+    if not options:
+        return None
+    _, guest_id, before, after = min(options, key=lambda option: option[0])
+    return {"guestId": guest_id, "fromTableId": before, "toTableId": after}
+
+
+def preview_rsvp(guests, tables, assignments, new_guest):
+    if len(guests) >= 100:
+        raise SeatingInputError("The seating planner supports up to 100 guests.")
+    if any(guest.id == new_guest.id for guest in guests):
+        raise SeatingInputError("The late guest needs a unique ID.")
+
+    occupancy = validate_assignments(guests, tables, assignments)
+    table = open_table(new_guest, tables, occupancy)
+    proposed = assignments.copy()
+    move = None
+    if table is not None:
+        table_id = table.id
+    else:
+        move = single_move(new_guest, guests, tables, assignments, occupancy)
+        if move is None:
+            reason = "No seat is available, even after trying a one-guest move."
+            if new_guest.needs_access:
+                reason = "No wheelchair-accessible seat is available with at most one guest move."
+            return {"status": "manual-review", "reason": reason}
+        table_id = move["fromTableId"]
+        proposed[move["guestId"]] = move["toTableId"]
+    proposed[new_guest.id] = table_id
+    return {
+        "status": "ready",
+        "guestTableId": table_id,
+        "move": move,
+        "plan": report_plan([*guests, new_guest], tables, proposed),
+    }

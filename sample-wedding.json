@@ -1,0 +1,30 @@
+{
+  "tables": [
+    {"id": "A", "name": "Marigold", "capacity": 6, "accessible": true, "warm": true},
+    {"id": "B", "name": "Jasmine", "capacity": 6, "accessible": false, "warm": true},
+    {"id": "C", "name": "Rose", "capacity": 6, "accessible": false, "warm": false},
+    {"id": "D", "name": "Lotus", "capacity": 6, "accessible": false, "warm": false}
+  ],
+  "guests": [
+    {"id": "g01", "name": "Asha Mehta", "needsAccess": true, "prefersWarmth": true},
+    {"id": "g02", "name": "Om Prakash", "needsAccess": true, "prefersWarmth": true},
+    {"id": "g03", "name": "Leela Shah", "needsAccess": true, "prefersWarmth": true},
+    {"id": "g04", "name": "Dev Malhotra", "needsAccess": true, "prefersWarmth": true},
+    {"id": "g05", "name": "Naina Rao", "needsAccess": true, "prefersWarmth": true},
+    {"id": "g06", "name": "Riya Sharma", "needsAccess": false, "prefersWarmth": true},
+    {"id": "g07", "name": "Kabir Anand", "needsAccess": false, "prefersWarmth": true},
+    {"id": "g08", "name": "Meera Desai", "needsAccess": false, "prefersWarmth": true},
+    {"id": "g09", "name": "Ishaan Kapoor", "needsAccess": false, "prefersWarmth": true},
+    {"id": "g10", "name": "Tara Joshi", "needsAccess": false, "prefersWarmth": true},
+    {"id": "g11", "name": "Neel Sethi", "needsAccess": false, "prefersWarmth": true},
+    {"id": "g12", "name": "Priya Sen", "needsAccess": false, "prefersWarmth": true},
+    {"id": "g13", "name": "Arun Bhat", "needsAccess": false, "prefersWarmth": false},
+    {"id": "g14", "name": "Diya Verma", "needsAccess": false, "prefersWarmth": false},
+    {"id": "g15", "name": "Varun Gupta", "needsAccess": false, "prefersWarmth": false},
+    {"id": "g16", "name": "Ira Nair", "needsAccess": false, "prefersWarmth": false},
+    {"id": "g17", "name": "Anya Patel", "needsAccess": false, "prefersWarmth": false},
+    {"id": "g18", "name": "Rohan Iyer", "needsAccess": false, "prefersWarmth": false},
+    {"id": "g19", "name": "Pooja Gill", "needsAccess": false, "prefersWarmth": false},
+    {"id": "g20", "name": "Vikram Sood", "needsAccess": false, "prefersWarmth": false}
+  ]
+}

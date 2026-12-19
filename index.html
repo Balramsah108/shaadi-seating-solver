@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#551627">
+  <link rel="icon" href="data:,">
+  <title>Shaadi Seating Solver</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f9f5ef;
+      --surface: #fffdfa;
+      --ink: #302327;
+      --muted: #6c5b5c;
+      --line: #e8dcd4;
+      --wine: #812a40;
+      --deep-wine: #551627;
+      --serif: Georgia, 'Times New Roman', serif;
+      font: 15px/1.55 system-ui, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--ink); }
+    h1, h2, h3, p { margin: 0; }
+    [hidden] { display: none !important; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; opacity: .52; }
+    :focus-visible { outline: 3px solid #9a4b2c; outline-offset: 3px; }
+
+    .shell { width: min(1176px, calc(100% - 48px)); margin-inline: auto; }
+    .topbar { background: var(--surface); border-bottom: 1px solid var(--line); }
+    .topbar-inner { display: flex; min-height: 70px; align-items: center; justify-content: space-between; gap: 14px; }
+    .brand { display: flex; align-items: center; gap: 10px; color: var(--deep-wine); font-weight: 700; }
+    .brand-mark { display: grid; place-items: center; width: 35px; height: 35px; border-radius: 50%; color: #fff0d9; background: var(--deep-wine); font-size: 23px; }
+    main { padding-block: 28px 52px; }
+
+    .hero { min-height: 278px; display: grid; grid-template-columns: 1fr 1fr; position: relative; overflow: hidden; border-radius: 21px; isolation: isolate; background: var(--deep-wine); color: #fff6e9; }
+    .hero-copy { z-index: 1; align-self: center; padding: 34px 20px 36px 42px; }
+    .hero-label { color: #f3c686; font-weight: 700; font-size: .73rem; text-transform: uppercase; letter-spacing: .145em; }
+    h1 { margin-block: 10px 12px; font: normal clamp(2.65rem, 5.65vw, 4.4rem)/.95 var(--serif); letter-spacing: -.045em; }
+    .hero-copy > p:last-child { max-width: 32ch; color: #f4e2db; }
+    .hero-photo { position: absolute; inset: 0 0 0 40%; z-index: -1; }
+    .hero-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 70% 58%; }
+    .hero-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--deep-wine), transparent 42%); }
+
+    .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: 20px 28px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); }
+    .stat { display: flex; align-items: center; gap: 12px; padding: 13px 21px; }
+    .stat + .stat { border-left: 1px solid var(--line); }
+    .stat strong { min-width: 25px; color: var(--deep-wine); font: normal 1.8rem/1 var(--serif); font-variant-numeric: lining-nums tabular-nums; }
+    .stat span { color: var(--muted); font-size: .85rem; font-weight: 600; }
+
+    .workspace { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(0, 1fr); align-items: start; gap: 25px; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 11px; margin-bottom: 15px; }
+    h2 { font: normal 2.05rem/1.12 var(--serif); letter-spacing: -.035em; }
+    .section-head p { color: var(--muted); margin-top: 3px; font-size: .89rem; }
+    .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; max-width: 100%; padding: 8px 14px; border: 1px solid transparent; border-radius: 8px; font-weight: 680; font-size: .86rem; line-height: 1.3; }
+    .button-primary { color: #fff9f6; background: var(--wine); }
+    .button-primary:hover:enabled { background: var(--deep-wine); }
+    .button-secondary { color: var(--deep-wine); background: var(--surface); border-color: #d9c4be; }
+    .button-secondary:hover:enabled { background: #f6eae3; }
+    .note { border: 1px solid #d7c4a1; border-radius: 10px; background: #fff5e4; color: #6a4527; padding: 10px 13px; margin-bottom: 12px; font-size: .89rem; }
+
+    .tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+    .table-card, .guest-panel { min-width: 0; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+    .table-card { padding: 15px; }
+    .card-head { display: flex; align-items: center; gap: 10px; }
+    .table-letter { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border: 1px solid #e8d3c7; border-radius: 50%; color: var(--deep-wine); background: #fcf1e8; font: 1.15rem var(--serif); }
+    .card-head h3 { min-width: 0; overflow-wrap: anywhere; font: normal 1.38rem/1.12 var(--serif); }
+    .seat-count { color: var(--muted); flex: none; margin-left: auto; font-size: .78rem; }
+    .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+    .tag { display: inline-block; padding: 2px 7px; border-radius: 5px; color: #62575a; background: #f0edee; font-size: .69rem; font-weight: 650; }
+    .tag.warm { color: #73451c; background: #f9ead9; }
+    .tag.access { color: #2c5548; background: #e9f2e9; }
+    .guest-names, .guest-list { list-style: none; margin: 0; padding: 0; }
+    .guest-names { display: flex; gap: 5px; flex-wrap: wrap; padding-top: 11px; margin-top: 11px; border-top: 1px solid var(--line); }
+    .guest-names li { max-width: 100%; overflow-wrap: anywhere; border-radius: 5px; padding: 2px 6px; font-size: .79rem; background: #f7f0eb; }
+    .empty-card { color: var(--muted); margin-top: 12px; font-size: .8rem; }
+
+    .sidebar { display: grid; gap: 14px; }
+    .guest-panel { padding: 15px 16px; }
+    .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .panel-head h2 { font-size: 1.46rem; }
+    .panel-head span { color: var(--muted); font-size: .78rem; }
+    .guest-list { max-height: 285px; overflow: auto; scrollbar-width: thin; }
+    .guest-row { min-width: 0; display: flex; align-items: center; gap: 8px; padding-block: 7px; font-size: .87rem; }
+    .guest-row + .guest-row { border-top: 1px solid var(--line); }
+    .guest-row > span:first-child { overflow-wrap: anywhere; }
+    .guest-prefs { margin-left: auto; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+    #unseated-panel { margin-top: 13px; }
+    .rsvp-panel { border-top: 3px solid #bc7b50; }
+    .rsvp-form fieldset { display: grid; gap: 8px; min-width: 0; border: 0; margin: 0; padding: 0; }
+    .rsvp-form fieldset:disabled { opacity: .62; }
+    .field-label, .check-label { font-size: .82rem; }
+    .field-label { display: grid; gap: 3px; font-weight: 650; }
+    .guest-input { min-width: 0; width: 100%; padding: 7px 9px; border: 1px solid #d9c4be; border-radius: 7px; background: white; color: var(--ink); }
+    .check-label { display: flex; align-items: center; gap: 7px; }
+    .check-label input { margin: 0; width: 16px; height: 16px; accent-color: var(--wine); }
+    .preview-button { margin-top: 4px; justify-self: start; }
+    .rsvp-hint { color: var(--muted); font-size: .79rem; margin-bottom: 9px; }
+    .preview { margin-top: 11px; padding: 9px 11px; border-radius: 8px; background: #f9efe7; border: 1px solid #ecdbcd; font-size: .84rem; overflow-wrap: anywhere; }
+    .preview-title { color: var(--deep-wine); font-weight: 700; }
+    .preview p + p { margin-top: 3px; }
+    .preview-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .preview-actions .button { min-height: 34px; padding-block: 5px; }
+    .confirmation { margin-top: 8px; color: #2c5548; font-size: .85rem; overflow-wrap: anywhere; }
+    .rsvp-error { margin-top: 8px; margin-bottom: 0; }
+
+    @media (max-width: 850px) {
+      .workspace { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 15px; }
+      .table-card { padding: 12px; }
+      .card-head { gap: 6px; }
+      .table-letter { flex-basis: 29px; width: 29px; height: 29px; }
+    }
+    @media (max-width: 690px) {
+      .shell { width: calc(100% - 28px); }
+      .topbar-inner { min-height: 61px; }
+      main { padding-top: 16px; }
+      .hero { min-height: 236px; border-radius: 15px; }
+      .hero-copy { padding: 21px; grid-column: 1 / -1; }
+      .hero-photo { left: 31%; }
+      .hero-photo::after { background: linear-gradient(90deg, var(--deep-wine), #551627b8 47%, #55162720); }
+      .stat { flex-direction: column; gap: 4px; align-items: flex-start; padding: 10px 11px; }
+      .stat span { font-size: .76rem; }
+      .workspace { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 390px) {
+      .tables { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✿</span> Shaadi Seating</div>
+      <button id="sample-button" class="button button-secondary" type="button">Load sample wedding</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-copy">
+        <p class="hero-label">Winter wedding planner</p>
+        <h1 id="page-title">Shaadi Seating<br>Solver</h1>
+        <p>Seat guests by table capacity, wheelchair access, and warmth.</p>
+      </div>
+      <div class="hero-photo" aria-hidden="true"><img src="/wedding-reception.webp" width="1280" height="720" alt=""></div>
+    </section>
+
+    <section class="summary" aria-label="Wedding overview">
+      <div class="stat"><strong id="guest-count">–</strong><span>Guests</span></div>
+      <div class="stat"><strong id="table-count">–</strong><span>Tables</span></div>
+      <div class="stat"><strong id="open-count">–</strong><span>Open seats</span></div>
+    </section>
+
+    <div class="workspace">
+      <section aria-labelledby="plan-title">
+        <div class="section-head">
+          <div>
+            <h2 id="plan-title">Seating plan</h2>
+            <p id="plan-description" role="status">Loading the sample wedding…</p>
+          </div>
+          <button id="plan-button" class="button button-primary" type="button" disabled>Generate seating plan</button>
+        </div>
+        <p id="error" class="note" role="alert" hidden></p>
+        <p id="warmth-note" class="note" hidden></p>
+        <div id="tables" class="tables"></div>
+        <section id="unseated-panel" class="guest-panel" aria-labelledby="unseated-title" hidden>
+          <div class="panel-head"><h2 id="unseated-title">Unseated guests</h2></div>
+          <ul id="unseated-list" class="guest-list"></ul>
+        </section>
+      </section>
+
+      <aside class="sidebar" aria-label="Guests and RSVPs">
+        <section class="guest-panel rsvp-panel" aria-labelledby="rsvp-title">
+          <div class="panel-head"><h2 id="rsvp-title">Late RSVP</h2></div>
+          <p id="rsvp-hint" class="rsvp-hint">Generate a seating plan to add a late guest.</p>
+          <form id="rsvp-form" class="rsvp-form">
+            <fieldset id="rsvp-fields" disabled>
+              <label class="field-label">Guest name <input id="rsvp-name" class="guest-input" name="guest" maxlength="80" autocomplete="off" required></label>
+              <label class="check-label"><input id="rsvp-access" type="checkbox"> Requires wheelchair access</label>
+              <label class="check-label"><input id="rsvp-warmth" type="checkbox"> Prefers a warm table</label>
+              <button class="button button-secondary preview-button" type="submit">Preview seating change</button>
+            </fieldset>
+          </form>
+          <div id="rsvp-preview" class="preview" hidden>
+            <div role="status" aria-live="polite">
+              <p id="rsvp-preview-title" class="preview-title"></p>
+              <p id="rsvp-preview-detail"></p>
+              <p id="rsvp-preview-move"></p>
+            </div>
+            <div class="preview-actions">
+              <button id="apply-rsvp" class="button button-primary" type="button">Apply change</button>
+              <button id="cancel-rsvp" class="button button-secondary" type="button">Dismiss preview</button>
+            </div>
+          </div>
+          <p id="rsvp-error" class="note rsvp-error" role="alert" hidden></p>
+          <p id="rsvp-confirmation" class="confirmation" role="status" hidden></p>
+        </section>
+        <section class="guest-panel" aria-labelledby="guest-list-title">
+          <div class="panel-head"><h2 id="guest-list-title">Guest list</h2><span>Sample wedding</span></div>
+          <ul id="guests" class="guest-list" tabindex="0" aria-label="Sample guests"></ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const sampleButton = byId('sample-button');
+    const planButton = byId('plan-button');
+    const rsvpForm = byId('rsvp-form');
+    const state = { wedding: null, plan: null, proposal: null, busy: false };
+
+    function element(tagName, className, text) {
+      const node = document.createElement(tagName);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    async function request(path, payload) {
+      const options = payload === undefined ? undefined : {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      };
+      const response = await fetch(path, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? 'The seating request failed.');
+      return data;
+    }
+
+    async function run(action, errorPanel = byId('error')) {
+      if (state.busy) return;
+      state.busy = true;
+      setControls();
+      errorPanel.hidden = true;
+      try {
+        await action();
+      } catch (error) {
+        render();
+        errorPanel.textContent = error.message || 'Could not reach the seating planner. Try again.';
+        errorPanel.hidden = false;
+      } finally {
+        state.busy = false;
+        setControls();
+      }
+    }
+
+    function setControls() {
+      sampleButton.disabled = state.busy;
+      planButton.disabled = state.busy || !state.wedding;
+      byId('rsvp-fields').disabled = state.busy || !state.plan;
+      byId('apply-rsvp').disabled = state.busy;
+      byId('cancel-rsvp').disabled = state.busy;
+    }
+
+    function tableCard(table, guests, plan) {
+      const card = element('article', 'table-card');
+      const head = element('div', 'card-head');
+      const open = plan?.remainingSeats[table.id] ?? table.capacity;
+      head.append(
+        element('span', 'table-letter', table.id),
+        element('h3', null, table.name),
+        element('span', 'seat-count', `${open} of ${table.capacity} open`),
+      );
+      const tags = element('div', 'tags');
+      tags.append(element('span', table.warm ? 'tag warm' : 'tag', table.warm ? 'Warm' : 'Draughty'));
+      if (table.accessible) tags.append(element('span', 'tag access', 'Wheelchair access'));
+      card.append(head, tags);
+
+      const seated = guests.filter((guest) => plan && Object.hasOwn(plan.assignments, guest.id)
+        && plan.assignments[guest.id] === table.id);
+      if (seated.length) {
+        const list = element('ul', 'guest-names');
+        list.append(...seated.map((guest) => element('li', null, guest.name)));
+        card.append(list);
+      } else {
+        card.append(element('p', 'empty-card', 'No guests assigned yet.'));
+      }
+      return card;
+    }
+
+    function guestRow(guest) {
+      const row = element('li', 'guest-row');
+      const tags = element('span', 'guest-prefs');
+      if (guest.needsAccess) tags.append(element('span', 'tag access', 'Access'));
+      if (guest.prefersWarmth) tags.append(element('span', 'tag warm', 'Warmth'));
+      row.append(element('span', null, guest.name), tags);
+      return row;
+    }
+
+    function render() {
+      const { wedding, plan } = state;
+      if (!wedding) {
+        byId('plan-description').textContent = 'Load the sample wedding to get started.';
+        return;
+      }
+      const { guests, tables } = wedding;
+      byId('rsvp-hint').hidden = Boolean(plan);
+      byId('guest-count').textContent = guests.length;
+      byId('table-count').textContent = tables.length;
+      byId('open-count').textContent = tables.reduce((sum, table) =>
+        sum + (plan?.remainingSeats[table.id] ?? table.capacity), 0);
+      byId('plan-description').textContent = plan
+        ? `${plan.seatedCount} of ${guests.length} guests seated.`
+        : 'Generate a plan to assign your guests to tables.';
+      byId('tables').replaceChildren(...tables.map((table) => tableCard(table, guests, plan)));
+      byId('guests').replaceChildren(...guests.map(guestRow));
+
+      const warmthNote = byId('warmth-note');
+      const warmthUnmet = plan?.warmthUnmet ?? 0;
+      warmthNote.hidden = warmthUnmet === 0;
+      warmthNote.textContent = warmthUnmet === 1
+        ? 'One seated guest did not get a warm table.'
+        : `${warmthUnmet} seated guests did not get a warm table.`;
+
+      const guestsById = new Map(guests.map((guest) => [guest.id, guest]));
+      const unseated = plan?.unseated ?? [];
+      byId('unseated-list').replaceChildren(...unseated.map(({ guestId, reason }) =>
+        element('li', 'guest-row', `${guestsById.get(guestId).name} — ${reason}`)));
+      byId('unseated-panel').hidden = unseated.length === 0;
+    }
+
+    function loadSample() {
+      return run(async () => {
+        byId('plan-description').textContent = 'Loading the sample wedding…';
+        state.wedding = await request('/sample');
+        state.plan = null;
+        clearRsvp();
+        rsvpForm.reset();
+        render();
+      });
+    }
+
+    sampleButton.addEventListener('click', loadSample);
+    planButton.addEventListener('click', () => run(async () => {
+      byId('plan-description').textContent = 'Generating the seating plan…';
+      state.plan = await request('/plan', state.wedding);
+      clearRsvp();
+      render();
+    }));
+
+    function clearRsvp() {
+      state.proposal = null;
+      byId('rsvp-preview').hidden = true;
+      byId('rsvp-error').hidden = true;
+      byId('rsvp-confirmation').hidden = true;
+    }
+
+    function tableName(tableId) {
+      return state.wedding.tables.find((table) => table.id === tableId).name;
+    }
+
+    function showPreview(guest, proposal) {
+      const title = byId('rsvp-preview-title');
+      const detail = byId('rsvp-preview-detail');
+      const moveLine = byId('rsvp-preview-move');
+      moveLine.textContent = '';
+      const ready = proposal.status === 'ready';
+      byId('apply-rsvp').hidden = !ready;
+      if (ready) {
+        title.textContent = proposal.move ? '1 existing guest moves' : '0 existing guests move';
+        detail.textContent = `${guest.name} can sit at ${tableName(proposal.guestTableId)}.`;
+        if (proposal.move) {
+          const { guestId, fromTableId, toTableId } = proposal.move;
+          const movedGuest = state.wedding.guests.find((current) => current.id === guestId);
+          moveLine.textContent = `Move ${movedGuest.name} from ${tableName(fromTableId)} to ${tableName(toTableId)}.`;
+        }
+      } else {
+        title.textContent = 'Manual review needed';
+        detail.textContent = proposal.reason;
+      }
+      byId('rsvp-preview').hidden = false;
+    }
+
+    rsvpForm.addEventListener('input', clearRsvp);
+    rsvpForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!state.plan) return;
+      run(async () => {
+        clearRsvp();
+        const guest = {
+          id: `late-${state.wedding.guests.length + 1}`,
+          name: byId('rsvp-name').value.trim(),
+          needsAccess: byId('rsvp-access').checked,
+          prefersWarmth: byId('rsvp-warmth').checked,
+        };
+        const proposal = await request('/preview-rsvp', {
+          ...state.wedding,
+          assignments: state.plan.assignments,
+          newGuest: guest,
+        });
+        if (proposal.status === 'ready') state.proposal = { guest, ...proposal };
+        showPreview(guest, proposal);
+      }, byId('rsvp-error'));
+    });
+
+    byId('cancel-rsvp').addEventListener('click', () => {
+      clearRsvp();
+      byId('rsvp-name').focus();
+    });
+    byId('apply-rsvp').addEventListener('click', () => {
+      if (state.busy || !state.proposal) return;
+      const { guest, plan, guestTableId } = state.proposal;
+      state.wedding.guests.push(guest);
+      state.plan = plan;
+      clearRsvp();
+      rsvpForm.reset();
+      render();
+      const confirmation = byId('rsvp-confirmation');
+      confirmation.textContent = `${guest.name} is seated at ${tableName(guestTableId)}.`;
+      confirmation.hidden = false;
+      byId('rsvp-name').focus();
+    });
+    loadSample();
+  </script>
+</body>
+</html>
