@@ -1,6 +1,6 @@
 """Assign guests to tables within capacity and wheelchair-access constraints."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 from seating_assignment import solve, table_matches
@@ -135,7 +135,39 @@ def open_table(guest, tables, occupancy):
     )
 
 
-def report_plan(guests, tables, assignments, keep_apart=()):
+def number_seats(guests, tables, assignments, reserved=None):
+    numbers = dict(reserved or {})
+    occupied = defaultdict(set)
+    for guest_id, number in numbers.items():
+        occupied[assignments[guest_id]].add(number)
+    open_seats = {
+        table.id: iter([number for number in range(1, table.capacity + 1) if number not in occupied[table.id]])
+        for table in tables
+    }
+    for guest in guests:
+        if guest.id in assignments and guest.id not in numbers:
+            numbers[guest.id] = next(open_seats[assignments[guest.id]])
+    return numbers
+
+
+def read_seat_numbers(guests, tables, assignments, numbers):
+    if numbers is None:
+        return number_seats(guests, tables, assignments)
+    if not isinstance(numbers, dict) or numbers.keys() != assignments.keys():
+        raise SeatingInputError("The current plan needs one seat number for each seated guest.")
+    capacities = {table.id: table.capacity for table in tables}
+    occupied = set()
+    for guest_id, number in numbers.items():
+        table_id = assignments[guest_id]
+        if type(number) is not int or not 1 <= number <= capacities[table_id]:
+            raise SeatingInputError("The current plan contains a seat number outside its table capacity.")
+        if (table_id, number) in occupied:
+            raise SeatingInputError("The current plan assigns the same seat to more than one guest.")
+        occupied.add((table_id, number))
+    return numbers
+
+
+def report_plan(guests, tables, assignments, keep_apart=(), *, previous=None, seat_numbers=None):
     occupancy = Counter(assignments.values())
     tables_by_id = {table.id: table for table in tables}
     unseated = []
@@ -156,8 +188,13 @@ def report_plan(guests, tables, assignments, keep_apart=()):
         elif guest.prefers_warmth and not tables_by_id[table_id].warm:
             warmth_unmet += 1
 
+    reserved = {
+        guest_id: number for guest_id, number in (seat_numbers or {}).items()
+        if assignments.get(guest_id) == previous[guest_id]
+    }
     return {
         "assignments": assignments,
+        "seatNumbers": number_seats(guests, tables, assignments, reserved),
         "remainingSeats": {table.id: table.capacity - occupancy[table.id] for table in tables},
         "seatedCount": len(assignments),
         "unseated": unseated,
@@ -217,13 +254,14 @@ def single_move(guest, guests, tables, assignments, occupancy):
     return {"guestId": guest_id, "fromTableId": before, "toTableId": after}
 
 
-def preview_rsvp(guests, tables, assignments, new_guest):
+def preview_rsvp(guests, tables, assignments, new_guest, *, seat_numbers=None):
     if len(guests) >= MAX_GUESTS:
         raise SeatingInputError(f"The seating planner supports up to {MAX_GUESTS} guests.")
     if any(guest.id == new_guest.id for guest in guests):
         raise SeatingInputError("The late guest needs a unique ID.")
 
     occupancy = validate_assignments(guests, tables, assignments)
+    seat_numbers = read_seat_numbers(guests, tables, assignments, seat_numbers)
     table = open_table(new_guest, tables, occupancy)
     proposed = assignments.copy()
     move = None
@@ -243,5 +281,5 @@ def preview_rsvp(guests, tables, assignments, new_guest):
         "status": "ready",
         "guestTableId": table_id,
         "move": move,
-        "plan": report_plan([*guests, new_guest], tables, proposed),
+        "plan": report_plan([*guests, new_guest], tables, proposed, previous=assignments, seat_numbers=seat_numbers),
     }

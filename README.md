@@ -4,6 +4,8 @@ Shaadi Seating Solver assigns 400 winter wedding guests to 41 tables. It reserve
 
 The demo uses fictional guest data and includes a smaller 20-guest sample. Each request runs in Python on AWS Lambda. The browser holds the current plan for the session.
 
+Every table lists numbered seats such as **S1** and **S2**. An assigned seat stays reserved when a guest steps away. Late RSVP previews show the exact table and seat for each arrival and each proposed move. Guests staying at the same table keep their seat numbers.
+
 [Live AWS Lambda demo](https://vnacpcekf7chjnbvm2raxdbnoq0zxroj.lambda-url.us-east-1.on.aws/)
 
 ## Run locally
@@ -41,7 +43,7 @@ In a second terminal, run `py local_server.py --port 8001 --lambda-emulator-port
 
 1. Open the **20-guest sample** and click **Generate seating plan**. Marigold is the accessible table and all six seats are occupied.
 2. In **Late RSVP**, enter `Ravi Khanna`, check **Requires wheelchair access** and **Prefers a warm table**, then click **Preview seating change**. Ravi can sit at Marigold if Riya Sharma moves to Lotus.
-3. Click **Apply change**. Ravi appears at Marigold, Riya appears at Lotus, and the planner shows 21 seated guests.
+3. Check the proposed seat numbers for Ravi and Riya, then click **Apply change**. Ravi appears at Marigold, Riya appears at Lotus, and the planner shows 21 seated guests.
 4. Add another guest who requires wheelchair access. The preview reports that manual review is needed because all six seats at Marigold are now occupied by guests who require access.
 
 ## Deploy to AWS Lambda

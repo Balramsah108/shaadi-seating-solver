@@ -19,18 +19,47 @@ def invoke(method, path, *, body=None, encoded=False):
 
 
 class FunctionUrlTests(unittest.TestCase):
+    def test_table_14_reserves_assigned_seats_and_gives_sita_the_next_open_seat(self):
+        guests = [
+            {"id": str(number), "name": name, "needsAccess": False, "prefersWarmth": False}
+            for number, name in enumerate(["Aditi Iyer", "Arjun Iyer", "Dev Iyer", "Diya Iyer", "Ira Iyer"], start=1)
+        ]
+        table = {"id": "14", "name": "Heated Hall 14", "capacity": 10, "accessible": False, "warm": True}
+        payload = {"guests": guests, "tables": [table]}
+        initial = json.loads(invoke("POST", "/plan", body=json.dumps(payload))["body"])
+        self.assertEqual(initial["seatNumbers"], {guest["id"]: index for index, guest in enumerate(guests, start=1)})
+        self.assertEqual(initial["remainingSeats"], {"14": 5})
+
+        payload.update(assignments=initial["assignments"], seatNumbers=initial["seatNumbers"],
+                       newGuest={"id": "sita", "name": "Sita", "needsAccess": False, "prefersWarmth": False})
+        response = invoke("POST", "/preview-rsvp", body=json.dumps(payload))
+        self.assertEqual(response["statusCode"], 200)
+        updated = json.loads(response["body"])["plan"]
+        self.assertEqual(updated["assignments"]["sita"], "14")
+        self.assertEqual(updated["seatNumbers"], {**initial["seatNumbers"], "sita": 6})
+
+        payload["seatNumbers"] = {**initial["seatNumbers"], "1": 4, "4": 1, "5": 9}
+        response = invoke("POST", "/preview-rsvp", body=json.dumps(payload))
+        updated = json.loads(response["body"])["plan"]
+        self.assertEqual(updated["seatNumbers"], {**payload["seatNumbers"], "sita": 5})
+
+        for invalid in (True, 0, 11, 2):
+            payload["seatNumbers"] = {**initial["seatNumbers"], "1": invalid}
+            response = invoke("POST", "/preview-rsvp", body=json.dumps(payload))
+            self.assertEqual(response["statusCode"], 400)
+
     def test_full_winter_wedding_and_late_family_preserve_all_requirements(self):
         payload = json.loads(invoke("GET", "/winter-sample")["body"])
         guests, tables = read_wedding(payload)
         pair = read_keep_apart(payload["keepApart"], guests)
         self.assertEqual(len(guests), 400)
-        plan = json.loads(invoke("POST", "/plan", body=json.dumps(payload))["body"])
-        self.assertEqual(plan["seatedCount"], 400)
-        self.assertEqual(plan["warmthUnmet"], 86)
-        validate_assignments(guests, tables, plan["assignments"], pair)
-        self.assertNotEqual(*(plan["assignments"][member] for member in pair))
+        initial = json.loads(invoke("POST", "/plan", body=json.dumps(payload))["body"])
+        self.assertEqual(initial["seatedCount"], 400)
+        self.assertEqual(initial["warmthUnmet"], 86)
+        validate_assignments(guests, tables, initial["assignments"], pair)
+        self.assertNotEqual(*(initial["assignments"][member] for member in pair))
 
-        payload.update(assignments=plan["assignments"], newGuests=[
+        payload.update(assignments=initial["assignments"], seatNumbers=initial["seatNumbers"], newGuests=[
             {"id": f"family-{number}", "name": f"Khanna {number}", "needsAccess": False, "prefersWarmth": True}
             for number in range(4)
         ])
@@ -46,6 +75,11 @@ class FunctionUrlTests(unittest.TestCase):
             self.assertEqual(plan["seatedCount"], 404)
             self.assertEqual({plan["assignments"][member] for member in family_ids}, {option["guestTableId"]})
             validate_assignments(updated_guests, tables, plan["assignments"], pair)
+            locations = {(table, plan["seatNumbers"][guest]) for guest, table in plan["assignments"].items()}
+            self.assertEqual(len(locations), 404)
+            for guest, table in initial["assignments"].items():
+                if table == plan["assignments"][guest]:
+                    self.assertEqual(plan["seatNumbers"][guest], initial["seatNumbers"][guest])
 
     def test_rejects_invalid_keep_apart_rule(self):
         payload = json.loads(invoke("GET", "/sample")["body"])

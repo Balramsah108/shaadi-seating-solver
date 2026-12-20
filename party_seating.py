@@ -4,6 +4,7 @@ from seating import (
     MAX_GUESTS,
     SeatingInputError,
     read_guest,
+    read_seat_numbers,
     report_plan,
     table_matches,
     validate_assignments,
@@ -17,7 +18,7 @@ def read_family(records):
     return [read_guest(record) for record in records]
 
 
-def preview_family(guests, tables, assignments, family, keep_apart=(), *, fixed=()):
+def preview_family(guests, tables, assignments, family, keep_apart=(), *, fixed=(), seat_numbers=None):
     if len(guests) + len(family) > MAX_GUESTS:
         raise SeatingInputError(f"The seating planner supports up to {MAX_GUESTS} guests.")
     all_guests = [*guests, *family]
@@ -25,6 +26,7 @@ def preview_family(guests, tables, assignments, family, keep_apart=(), *, fixed=
         raise SeatingInputError("Every guest needs a unique ID.")
 
     occupancy = validate_assignments(guests, tables, assignments, keep_apart)
+    seat_numbers = read_seat_numbers(guests, tables, assignments, seat_numbers)
     seated = [guest for guest in guests if guest.id in assignments]
     available = sum(table.capacity for table in tables) - len(seated)
     if available < len(family):
@@ -69,7 +71,7 @@ def preview_family(guests, tables, assignments, family, keep_apart=(), *, fixed=
             if assignments[guest.id] != proposal[guest.id]
         ]
         proposal.update({guest.id: table.id for guest in family})
-        plan = report_plan(all_guests, tables, proposal, keep_apart)
+        plan = report_plan(all_guests, tables, proposal, keep_apart, previous=assignments, seat_numbers=seat_numbers)
         if not best or (len(moves), plan["warmthUnmet"]) < (len(best["moves"]), best["plan"]["warmthUnmet"]):
             options[family_misses] = {
                 "guestTableId": table.id,

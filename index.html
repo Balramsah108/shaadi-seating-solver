@@ -80,8 +80,10 @@
     .tag.warm { color: #73451c; background: #f9ead9; }
     .tag.access { color: #2c5548; background: #e9f2e9; }
     .guest-names, .guest-list { list-style: none; margin: 0; padding: 0; }
-    .guest-names { display: flex; gap: 5px; flex-wrap: wrap; padding-top: 11px; margin-top: 11px; border-top: 1px solid var(--line); }
-    .guest-names li { max-width: 100%; overflow-wrap: anywhere; border-radius: 5px; padding: 2px 6px; font-size: .79rem; background: #f7f0eb; }
+    .guest-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(124px, 100%), 1fr)); gap: 5px; padding-top: 11px; margin-top: 11px; border-top: 1px solid var(--line); }
+    .numbered-seat { display: grid; grid-template-columns: 4ch minmax(0, 1fr); align-items: baseline; gap: 6px; overflow-wrap: anywhere; border-radius: 5px; padding: 3px 6px; font-size: .79rem; background: #f7f0eb; }
+    .seat-number { font-weight: 700; color: var(--deep-wine); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .numbered-seat.available { color: #365d50; background: #edf4ed; }
     .empty-card { color: var(--muted); margin-top: 12px; font-size: .8rem; }
 
     .sidebar { display: grid; gap: 14px; }
@@ -228,7 +230,8 @@
             <div role="status" aria-live="polite">
               <p id="rsvp-preview-title" class="preview-title"></p>
               <p id="rsvp-preview-detail"></p>
-              <ul id="rsvp-preview-moves" class="preview-moves" hidden></ul>
+              <ul id="rsvp-preview-seats" class="preview-moves" aria-label="Proposed family seats" hidden></ul>
+              <ul id="rsvp-preview-moves" class="preview-moves" aria-label="Existing guests to move" hidden></ul>
             </div>
             <div class="preview-actions">
               <button id="apply-rsvp" class="button button-primary" type="button">Apply change</button>
@@ -315,9 +318,16 @@
       if (table.accessible) tags.append(element('span', 'tag access', 'Wheelchair access'));
       card.append(head, tags);
 
-      if (seated.length) {
+      if (plan) {
+        const namesBySeat = new Map(seated.map((guest) => [plan.seatNumbers[guest.id], guest.name]));
         const list = element('ul', 'guest-names');
-        list.append(...seated.map((guest) => element('li', null, guest.name)));
+        list.setAttribute('aria-label', `Seats at ${table.name}`);
+        for (let number = 1; number <= table.capacity; number++) {
+          const name = namesBySeat.get(number);
+          const row = element('li', name ? 'numbered-seat' : 'numbered-seat available');
+          row.append(element('span', 'seat-number', `S${number}`), element('span', null, name ?? 'Available'));
+          list.append(row);
+        }
         card.append(list);
       } else {
         card.append(element('p', 'empty-card', 'No guests assigned yet.'));
@@ -455,6 +465,10 @@
       return state.wedding.tables.find((table) => table.id === tableId).name;
     }
 
+    function seatLocation(plan, guestId) {
+      return `${tableName(plan.assignments[guestId])}, seat S${plan.seatNumbers[guestId]}`;
+    }
+
     function moveCount(count) {
       return `${count} existing ${count === 1 ? 'guest moves' : 'guests move'}`;
     }
@@ -464,13 +478,17 @@
       const option = options[selected];
       const table = tableName(option.guestTableId);
       const guestsById = new Map(state.wedding.guests.map((guest) => [guest.id, guest]));
+      const seatList = byId('rsvp-preview-seats');
       const moveList = byId('rsvp-preview-moves');
       byId('rsvp-preview-title').textContent = moveCount(option.moves.length);
       byId('rsvp-preview-detail').textContent = family.length === 1
-        ? `${family[0].name} can sit at ${table}.`
+        ? `${family[0].name} can sit at ${seatLocation(option.plan, family[0].id)}.`
         : `All ${family.length} family members can sit together at ${table}.`;
-      moveList.replaceChildren(...option.moves.map(({ guestId, fromTableId, toTableId }) =>
-        element('li', null, `Move ${guestsById.get(guestId).name} from ${tableName(fromTableId)} to ${tableName(toTableId)}.`)));
+      seatList.replaceChildren(...family.map((guest) =>
+        element('li', null, `S${option.plan.seatNumbers[guest.id]} · ${guest.name}`)));
+      seatList.hidden = family.length === 1;
+      moveList.replaceChildren(...option.moves.map(({ guestId }) =>
+        element('li', null, `Move ${guestsById.get(guestId).name} from ${seatLocation(state.plan, guestId)} to ${seatLocation(option.plan, guestId)}.`)));
       moveList.hidden = option.moves.length === 0;
     }
 
@@ -513,6 +531,7 @@
       } else {
         title.textContent = 'Manual review needed';
         detail.textContent = proposal.reason;
+        byId('rsvp-preview-seats').hidden = true;
         byId('rsvp-preview-moves').hidden = true;
       }
       byId('rsvp-preview').hidden = false;
@@ -552,6 +571,7 @@
         const proposal = await request(grouped ? '/preview-family' : '/preview-rsvp', {
           ...state.wedding,
           assignments: state.plan.assignments,
+          seatNumbers: state.plan.seatNumbers,
           seatedFamilies: state.seatedFamilies,
           ...(grouped ? { newGuests: family } : { newGuest: guest }),
         });
@@ -576,8 +596,8 @@
       const confirmation = byId('rsvp-confirmation');
       const table = tableName(guestTableId);
       confirmation.textContent = family.length === 1
-        ? `${family[0].name} is seated at ${table}.`
-        : `All ${family.length} family members are seated together at ${table}.`;
+        ? `${family[0].name} is seated at ${seatLocation(plan, family[0].id)}.`
+        : `All ${family.length} family members are seated together at ${table} in seats ${family.map((guest) => `S${plan.seatNumbers[guest.id]}`).join(', ')}.`;
       confirmation.hidden = false;
       byId('rsvp-name').focus();
     });

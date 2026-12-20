@@ -82,21 +82,24 @@ def lambda_handler(event, _context):
             return json_response(200, generate_plan(guests, tables, keep_apart))
 
         assignments = payload.get("assignments")
+        seat_numbers = payload.get("seatNumbers")
         fixed = read_fixed_guests(payload.get("seatedFamilies", []), assignments)
         if path == "/preview-rsvp":
             new_guest = read_guest(payload.get("newGuest"))
             if keep_apart or fixed or new_guest.needs_warmth or any(guest.needs_warmth for guest in guests):
-                proposal = preview_family(guests, tables, assignments, [new_guest], keep_apart, fixed=fixed)
+                proposal = preview_family(guests, tables, assignments, [new_guest], keep_apart,
+                                          fixed=fixed, seat_numbers=seat_numbers)
                 if proposal["status"] == "ready":
                     best = proposal["options"][0]
                     moves = best["moves"]
                     proposal.update(guestTableId=best["guestTableId"], plan=best["plan"],
                                     move=moves[0] if len(moves) == 1 else None, moves=moves)
             else:
-                proposal = preview_rsvp(guests, tables, assignments, new_guest)
+                proposal = preview_rsvp(guests, tables, assignments, new_guest, seat_numbers=seat_numbers)
             return json_response(200, proposal)
         family = read_family(payload.get("newGuests"))
-        return json_response(200, preview_family(guests, tables, assignments, family, keep_apart, fixed=fixed))
+        return json_response(200, preview_family(guests, tables, assignments, family, keep_apart,
+                                                 fixed=fixed, seat_numbers=seat_numbers))
     except RequestTooLarge:
         return json_response(413, {"error": "The seating request is too large."})
     except SeatingInputError as error:
